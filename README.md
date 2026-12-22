@@ -6,7 +6,12 @@ Sharpen your mind while your AI codes. Meanwhile notices when your AI agent (Cla
 
 - **Agent bridge (Claude Code):** the sidebar and status bar show whether your agent is working, waiting on you, or done.
 - **DSA quiz:** 100 short questions across 12 topics (which approach, complexity, what does it print, fill in the blank, spot the bug, concepts). Spaced repetition brings back what you get wrong, and topic readiness shows where you are rusty. Keys 1–4 answer, Enter moves on. Progress syncs with Settings Sync.
-- **Next:** daily puzzle, codebase quiz, Cursor and Copilot.
+- **Daily puzzle:** one puzzle a day, the same for everyone, alternating between two original games:
+  - *Bit Shift*: reach the target bits using operations like `<< 1`, `^ 00110` and `~`.
+  - *Sort Machine*: sort the bars by reversing segments.
+
+  Each puzzle has an exact par (the fewest possible moves), so 3 stars means you matched it. Every move counts, including undone ones. There's a daily streak, a "Copy result" button to share, and unlimited practice puzzles that don't affect the streak.
+- **Next:** codebase quiz, Cursor and Copilot.
 
 Every "what does it print" and "fill in the blank" answer in the question bank is checked by running the Python in `npm test`.
 

@@ -6,6 +6,7 @@ import { hookCommand, installHookScript, isNodeOnPath } from './bridge/hookScrip
 import { eventsFilePath, isInside } from './bridge/paths';
 import { AgentState, SessionTracker } from './bridge/sessionTracker';
 import { DSA_STORE_KEY, DsaService } from './dsa/dsaService';
+import { PUZZLE_STORE_KEY, PuzzleService } from './puzzle/puzzleService';
 import { PanelProvider } from './ui/panelProvider';
 import { FromWebview, PanelState } from './ui/protocol';
 import { AgentStatusBar } from './ui/statusBar';
@@ -29,7 +30,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
 
   // Quiz progress lives in globalState and follows the user through Settings Sync.
   const dsa = new DsaService(ctx.globalState);
-  ctx.globalState.setKeysForSync([DSA_STORE_KEY]);
+  const puzzle = new PuzzleService(ctx.globalState);
+  ctx.globalState.setKeysForSync([DSA_STORE_KEY, PUZZLE_STORE_KEY]);
+  let puzzleDay = puzzle.today();
 
   const tracker = new SessionTracker(staleMs());
   let claudeConnected = isClaudeConnected();
@@ -120,6 +123,11 @@ export function activate(ctx: vscode.ExtensionContext): void {
     tracker.expire(Date.now());
     claudeConnected = isClaudeConnected();
     refresh();
+    // A new day brings a new puzzle, even if the panel stayed open past midnight.
+    if (puzzle.today() !== puzzleDay) {
+      puzzleDay = puzzle.today();
+      panel.send({ type: 'puzzle', view: puzzle.view() });
+    }
   }, 15_000);
 
   ctx.subscriptions.push(
@@ -169,6 +177,18 @@ export function activate(ctx: vscode.ExtensionContext): void {
     switch (m.type) {
       case 'ready':
         panel.send({ type: 'dsa', view: dsa.view() });
+        panel.send({ type: 'puzzle', view: puzzle.view() });
+        break;
+      case 'puzzleMoves':
+        puzzle.saveMoves(m.day, m.moves);
+        break;
+      case 'puzzleSolved':
+        panel.send({ type: 'puzzle', view: puzzle.markSolved(m.day, m.moves) });
+        break;
+      case 'copy':
+        void vscode.env.clipboard.writeText(m.text).then(() =>
+          vscode.window.showInformationMessage('Result copied. Paste it anywhere to share.'),
+        );
         break;
       case 'connect':
         if (m.agent === 'claude') void connectClaudeFlow(true);

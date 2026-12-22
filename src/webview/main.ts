@@ -1,5 +1,6 @@
 // Sidebar UI. Plain DOM: the top area shows agent status, the bottom area the selected activity.
 import type { DsaView, FromWebview, PanelState, ToWebview } from '../ui/protocol';
+import { PuzzleUI } from './puzzle';
 
 type Tab = 'dsa' | 'puzzle' | 'codebase';
 interface UiState {
@@ -33,6 +34,7 @@ document.getElementById('app')!.innerHTML = `
 const top = document.getElementById('top')!;
 const tabs = document.getElementById('tabs')!;
 const content = document.getElementById('content')!;
+const puzzleUi = new PuzzleUI(content, (m) => vscode.postMessage(m), () => ui.tab === 'puzzle');
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -152,8 +154,7 @@ function renderContent(): void {
       el.style.width = `${el.dataset.w}%`;
     });
   } else if (ui.tab === 'puzzle') {
-    content.innerHTML = `<section class="card"><p>One short puzzle a day, with a streak and a result you can share.</p>
-      <p class="muted">Coming in the next milestone.</p></section>`;
+    puzzleUi.render();
   } else {
     content.innerHTML = `<section class="card"><p>Questions about the code your agent is working on right now.</p>
       <p class="muted">Coming in a later milestone.</p></section>`;
@@ -177,6 +178,7 @@ document.addEventListener('click', (e) => {
     renderContent();
     return;
   }
+  if (ui.tab === 'puzzle' && puzzleUi.handleClick(el)) return;
   if (el.dataset.choice !== undefined) {
     answer(Number(el.dataset.choice));
     return;
@@ -200,8 +202,17 @@ document.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('mouseover', (e) => {
+  if (ui.tab === 'puzzle') puzzleUi.handleHover((e.target as HTMLElement).closest<HTMLElement>('[data-bar]'));
+});
+
 document.addEventListener('keydown', (e) => {
-  if (ui.tab !== 'dsa' || !dsa || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (ui.tab === 'puzzle') {
+    if (puzzleUi.handleKey(e)) e.preventDefault();
+    return;
+  }
+  if (ui.tab !== 'dsa' || !dsa) return;
   if (!dsa.result && /^[1-4]$/.test(e.key)) {
     answer(Number(e.key) - 1);
     e.preventDefault();
@@ -223,6 +234,8 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
       renderContent();
       if (isNewQuestion) content.scrollIntoView({ block: 'nearest' });
     }
+  } else if (m?.type === 'puzzle') {
+    puzzleUi.setView(m.view);
   }
 });
 

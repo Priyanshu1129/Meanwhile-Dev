@@ -37,13 +37,29 @@ export interface DsaView {
   total: number;
 }
 
+export interface PuzzleView {
+  /** Local day, e.g. "2026-12-22"; the webview generates the puzzle from it. */
+  day: string;
+  number: number;
+  kind: 'bitshift' | 'sort';
+  /** Moves already made on today's puzzle (restored after a reload). */
+  savedMoves: number[];
+  solved: { moves: number; par: number } | null;
+  streak: number;
+  solvedTotal: number;
+}
+
 export type ToWebview =
   | { type: 'state'; state: PanelState }
-  | { type: 'dsa'; view: DsaView };
+  | { type: 'dsa'; view: DsaView }
+  | { type: 'puzzle'; view: PuzzleView };
 
 export type FromWebview =
   | { type: 'ready' }
   | { type: 'connect'; agent: 'claude' }
   | { type: 'dismissDone' }
   | { type: 'dsaAnswer'; id: string; choice: number }
-  | { type: 'dsaNext' };
+  | { type: 'dsaNext' }
+  | { type: 'puzzleMoves'; day: string; moves: number[] }
+  | { type: 'puzzleSolved'; day: string; moves: number }
+  | { type: 'copy'; text: string };
