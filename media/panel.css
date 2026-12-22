@@ -1,0 +1,98 @@
+body {
+  padding: 8px 12px;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+p { margin: 4px 0 0; }
+.muted { color: var(--vscode-descriptionForeground); }
+
+.status {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-widget-border, transparent);
+}
+.status p { color: var(--vscode-descriptionForeground); }
+.status .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--vscode-descriptionForeground);
+}
+.status.working .dot {
+  background: var(--vscode-charts-blue, #3794ff);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.status.needs { border-color: var(--vscode-editorWarning-foreground); }
+.status.needs .dot { background: var(--vscode-editorWarning-foreground); }
+.timer {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+}
+
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+
+.banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--vscode-inputValidation-infoBackground, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-focusBorder));
+}
+
+.card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+.setup button { margin-top: 8px; }
+
+button {
+  font: inherit;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+button:hover { background: var(--vscode-button-hoverBackground); }
+button.link {
+  padding: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+.tab {
+  padding: 6px 8px;
+  border-radius: 0;
+  background: none;
+  color: var(--vscode-descriptionForeground);
+  border-bottom: 2px solid transparent;
+}
+.tab:hover { background: none; color: var(--vscode-foreground); }
+.tab.active {
+  color: var(--vscode-foreground);
+  border-bottom-color: var(--vscode-focusBorder);
+}
