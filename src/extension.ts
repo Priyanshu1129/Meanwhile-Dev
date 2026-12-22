@@ -5,6 +5,7 @@ import { AGENT_NAMES, AgentEvent, AgentId, normalize, parseLine } from './bridge
 import { hookCommand, installHookScript, isNodeOnPath } from './bridge/hookScript';
 import { eventsFilePath, isInside } from './bridge/paths';
 import { AgentState, SessionTracker } from './bridge/sessionTracker';
+import { DSA_STORE_KEY, DsaService } from './dsa/dsaService';
 import { PanelProvider } from './ui/panelProvider';
 import { FromWebview, PanelState } from './ui/protocol';
 import { AgentStatusBar } from './ui/statusBar';
@@ -25,6 +26,10 @@ export function activate(ctx: vscode.ExtensionContext): void {
 
   const cfg = () => vscode.workspace.getConfiguration('meanwhile');
   const staleMs = () => Math.max(1, cfg().get<number>('staleAfterMinutes', 30)) * 60_000;
+
+  // Quiz progress lives in globalState and follows the user through Settings Sync.
+  const dsa = new DsaService(ctx.globalState);
+  ctx.globalState.setKeysForSync([DSA_STORE_KEY]);
 
   const tracker = new SessionTracker(staleMs());
   let claudeConnected = isClaudeConnected();
@@ -161,10 +166,23 @@ export function activate(ctx: vscode.ExtensionContext): void {
   }
 
   function onPanelMessage(m: FromWebview): void {
-    if (m.type === 'connect' && m.agent === 'claude') void connectClaudeFlow(true);
-    else if (m.type === 'dismissDone') {
-      justFinished = null;
-      refresh();
+    switch (m.type) {
+      case 'ready':
+        panel.send({ type: 'dsa', view: dsa.view() });
+        break;
+      case 'connect':
+        if (m.agent === 'claude') void connectClaudeFlow(true);
+        break;
+      case 'dismissDone':
+        justFinished = null;
+        refresh();
+        break;
+      case 'dsaAnswer':
+        panel.send({ type: 'dsa', view: dsa.answer(m.id, m.choice) });
+        break;
+      case 'dsaNext':
+        panel.send({ type: 'dsa', view: dsa.next() });
+        break;
     }
   }
 
@@ -185,6 +203,14 @@ export function activate(ctx: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('meanwhile.showPanel', () =>
       vscode.commands.executeCommand(`${PanelProvider.viewId}.focus`),
     ),
+    vscode.commands.registerCommand('meanwhile.resetDsaProgress', async () => {
+      const ok = await vscode.window.showWarningMessage(
+        'Reset all DSA quiz progress?',
+        { modal: true, detail: 'Your answers, streak and topic readiness will be cleared. This cannot be undone.' },
+        'Reset',
+      );
+      if (ok === 'Reset') panel.send({ type: 'dsa', view: dsa.reset() });
+    }),
   );
 
   // Offer to connect once, only if Claude Code is present and not connected yet.

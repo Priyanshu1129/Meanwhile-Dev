@@ -25,7 +25,7 @@ export class PanelProvider implements vscode.WebviewViewProvider {
     view.webview.html = this.html(view.webview);
     view.webview.onDidReceiveMessage((m: FromWebview) => {
       if (m?.type === 'ready') this.post();
-      else this.onMessage(m);
+      this.onMessage(m);
     });
     view.onDidDispose(() => {
       this.view = undefined;
@@ -42,9 +42,13 @@ export class PanelProvider implements vscode.WebviewViewProvider {
     if (this.view && !this.view.visible) this.view.show(true);
   }
 
-  private post(): void {
-    const msg: ToWebview = { type: 'state', state: this.state };
+  /** Sends a message to the webview if it is open; dropped otherwise (the webview asks again on "ready"). */
+  send(msg: ToWebview): void {
     void this.view?.webview.postMessage(msg);
+  }
+
+  private post(): void {
+    this.send({ type: 'state', state: this.state });
   }
 
   private html(webview: vscode.Webview): string {

@@ -60,6 +60,11 @@
         "command": "meanwhile.showPanel",
         "title": "Show panel",
         "category": "Meanwhile"
+      },
+      {
+        "command": "meanwhile.resetDsaProgress",
+        "title": "Reset DSA quiz progress",
+        "category": "Meanwhile"
       }
     ],
     "configuration": {

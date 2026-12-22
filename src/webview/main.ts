@@ -1,53 +1,70 @@
-// Sidebar UI. Plain DOM for now; activities arrive in later milestones.
-import type { FromWebview, PanelState, ToWebview } from '../ui/protocol';
+// Sidebar UI. Plain DOM: the top area shows agent status, the bottom area the selected activity.
+import type { DsaView, FromWebview, PanelState, ToWebview } from '../ui/protocol';
+
+type Tab = 'dsa' | 'puzzle' | 'codebase';
+interface UiState {
+  tab: Tab;
+  showTopics: boolean;
+}
 
 declare function acquireVsCodeApi(): {
   postMessage(m: FromWebview): void;
-  getState(): { tab?: Tab } | undefined;
-  setState(s: { tab?: Tab }): void;
+  getState(): Partial<UiState> | undefined;
+  setState(s: UiState): void;
 };
 
-type Tab = 'dsa' | 'puzzle' | 'codebase';
-
 const vscode = acquireVsCodeApi();
-const app = document.getElementById('app')!;
-let state: PanelState | null = null;
-let tab: Tab = vscode.getState()?.tab ?? 'dsa';
+const saved = vscode.getState() ?? {};
+const ui: UiState = { tab: saved.tab ?? 'dsa', showTopics: saved.showTopics ?? false };
 
-const TABS: { id: Tab; label: string; blurb: string }[] = [
-  { id: 'dsa', label: 'DSA', blurb: 'Quick questions to keep your data structures and algorithms sharp.' },
-  { id: 'puzzle', label: 'Daily puzzle', blurb: "One short puzzle a day, with a streak and a result you can share." },
-  { id: 'codebase', label: 'Codebase', blurb: 'Questions about the code your agent is working on right now.' },
+let state: PanelState | null = null;
+let dsa: DsaView | null = null;
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'dsa', label: 'DSA' },
+  { id: 'puzzle', label: 'Daily puzzle' },
+  { id: 'codebase', label: 'Codebase' },
 ];
+
+document.getElementById('app')!.innerHTML = `
+  <div id="top"></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="content"></div>`;
+const top = document.getElementById('top')!;
+const tabs = document.getElementById('tabs')!;
+const content = document.getElementById('content')!;
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
+function saveUi(): void {
+  vscode.setState(ui);
+}
+
 function elapsed(since: number | null): string {
   if (!since) return '';
   const sec = Math.max(0, Math.floor((Date.now() - since) / 1000));
-  const m = Math.floor(sec / 60);
-  return `${m}:${String(sec % 60).padStart(2, '0')}`;
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-function statusHtml(s: PanelState): string {
-  const name = esc(s.agentName ?? 'Your agent');
-  if (s.agentState === 'working') {
-    return `<div class="status working"><span class="dot"></span><div><strong>${name} is working</strong>
-      <span class="timer" id="timer">${elapsed(s.since)}</span><p>Something to do meanwhile is below.</p></div></div>`;
-  }
-  if (s.agentState === 'needsInput') {
-    return `<div class="status needs"><span class="dot"></span><div><strong>${name} needs you</strong>
-      <p>Switch back to approve or answer. Your progress here is saved.</p></div></div>`;
-  }
-  return `<div class="status idle"><span class="dot"></span><div><strong>No agent working right now</strong>
-    <p>Start a task in your AI agent and Meanwhile will be ready.</p></div></div>`;
-}
+// ---------- top: agent status ----------
 
-function render(): void {
+function renderTop(): void {
   if (!state) return;
   const s = state;
+  const name = esc(s.agentName ?? 'Your agent');
+  let status: string;
+  if (s.agentState === 'working') {
+    status = `<div class="status working"><span class="dot"></span><div><strong>${name} is working</strong>
+      <span class="timer" id="timer">${elapsed(s.since)}</span></div></div>`;
+  } else if (s.agentState === 'needsInput') {
+    status = `<div class="status needs"><span class="dot"></span><div><strong>${name} needs you</strong>
+      <p>Switch back to approve or answer. Your progress here is saved.</p></div></div>`;
+  } else {
+    status = `<div class="status idle"><span class="dot"></span><div><strong>No agent working right now</strong>
+      <p>Practice anytime. Meanwhile opens by itself when your agent starts.</p></div></div>`;
+  }
   const done = s.justFinished
     ? `<div class="banner"><span>${esc(s.justFinished)} finished. Review when you're ready.</span>
        <button class="link" data-action="dismiss">Dismiss</button></div>`
@@ -58,33 +75,154 @@ function render(): void {
        Meanwhile adds a small hook so it knows when the agent is working. Cursor and Copilot are coming soon.</p>
        <button data-action="connect">Connect Claude Code</button></div>`
     : '';
-  const current = TABS.find((t) => t.id === tab)!;
-  app.innerHTML = `
-    ${statusHtml(s)}
-    ${done}
-    ${setup}
-    <nav class="tabs">${TABS.map((t) => `<button class="tab ${t.id === tab ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`).join('')}</nav>
-    <section class="card"><p>${current.blurb}</p><p class="muted">Coming in the next milestone.</p></section>`;
+  top.innerHTML = status + done + setup;
 }
 
-app.addEventListener('click', (e) => {
+function renderTabs(): void {
+  tabs.innerHTML = TABS.map(
+    (t) => `<button class="tab ${t.id === ui.tab ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`,
+  ).join('');
+}
+
+// ---------- content: activities ----------
+
+function dots(n: number): string {
+  return `<span class="diff" title="Difficulty ${n} of 3">${'●'.repeat(n)}${'○'.repeat(3 - n)}</span>`;
+}
+
+function renderDsa(): string {
+  if (!dsa) return '<p class="muted">Loading…</p>';
+  const { question: q, result: r } = dsa;
+  const choices = q.choices
+    .map((text, i) => {
+      let cls = q.codeChoices ? 'choice mono' : 'choice';
+      if (r) {
+        if (i === r.correctIndex) cls += ' right';
+        else if (i === r.chosen) cls += ' wrong';
+        else cls += ' dim';
+      }
+      return `<button class="${cls}" data-choice="${i}" ${r ? 'disabled' : ''}>
+        <span class="key">${i + 1}</span><span class="text">${esc(text)}</span></button>`;
+    })
+    .join('');
+  const explain = r
+    ? `<div class="explain ${r.chosen === r.correctIndex ? 'ok' : 'bad'}">
+         <strong>${r.chosen === r.correctIndex ? 'Correct.' : 'Not quite.'}</strong> ${esc(r.explanation)}</div>
+       <div class="actions"><button data-action="next">Next question</button><span class="hint">Enter</span></div>`
+    : `<div class="actions"><button class="link" data-action="skip">Skip</button><span class="hint">Keys 1–4 to answer</span></div>`;
+
+  const t = dsa.today;
+  const pct = t.answered ? Math.round((100 * t.correct) / t.answered) : 0;
+  const stats = [
+    `${t.answered} answered today${t.answered ? ` · ${pct}% right` : ''}`,
+    dsa.streak ? `${dsa.streak}-day streak` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const topics = ui.showTopics
+    ? `<div class="topics">${dsa.topics
+        .map(
+          (tp) => `<div class="topic">
+            <div class="topic-head"><span>${esc(tp.name)}</span><span class="muted">${tp.mastered}/${tp.total} mastered</span></div>
+            <div class="bar"><div class="fill" data-w="${Math.round(tp.readiness * 100)}"></div></div></div>`,
+        )
+        .join('')}
+        <p class="muted small">A question counts as mastered after 3 correct answers in a row, spread over days.
+        ${dsa.seen} of ${dsa.total} questions seen.</p></div>`
+    : '';
+
+  return `<section class="quiz">
+      <div class="q-meta"><span class="chip">${esc(q.topicName)}</span><span class="muted">${esc(q.kindLabel)}</span>${dots(q.difficulty)}</div>
+      <p class="prompt">${esc(q.prompt)}</p>
+      ${q.code ? `<pre class="code"><code>${esc(q.code)}</code></pre>` : ''}
+      <div class="choices">${choices}</div>
+      ${explain}
+    </section>
+    <div class="footer"><span class="muted">${esc(stats)}</span>
+      <button class="link" data-action="topics">${ui.showTopics ? 'Hide topics' : 'Topic readiness'}</button></div>
+    ${topics}`;
+}
+
+function renderContent(): void {
+  if (ui.tab === 'dsa') {
+    content.innerHTML = renderDsa();
+    // Inline style attributes are blocked by the CSP; setting styles from script is allowed.
+    content.querySelectorAll<HTMLElement>('.fill[data-w]').forEach((el) => {
+      el.style.width = `${el.dataset.w}%`;
+    });
+  } else if (ui.tab === 'puzzle') {
+    content.innerHTML = `<section class="card"><p>One short puzzle a day, with a streak and a result you can share.</p>
+      <p class="muted">Coming in the next milestone.</p></section>`;
+  } else {
+    content.innerHTML = `<section class="card"><p>Questions about the code your agent is working on right now.</p>
+      <p class="muted">Coming in a later milestone.</p></section>`;
+  }
+}
+
+// ---------- events ----------
+
+function answer(i: number): void {
+  if (!dsa || dsa.result || i < 0 || i >= dsa.question.choices.length) return;
+  vscode.postMessage({ type: 'dsaAnswer', id: dsa.question.id, choice: i });
+}
+
+document.addEventListener('click', (e) => {
   const el = (e.target as HTMLElement).closest('button');
-  if (!el) return;
+  if (!el || el.disabled) return;
   if (el.dataset.tab) {
-    tab = el.dataset.tab as Tab;
-    vscode.setState({ tab });
-    render();
-  } else if (el.dataset.action === 'connect') {
-    vscode.postMessage({ type: 'connect', agent: 'claude' });
-  } else if (el.dataset.action === 'dismiss') {
-    vscode.postMessage({ type: 'dismissDone' });
+    ui.tab = el.dataset.tab as Tab;
+    saveUi();
+    renderTabs();
+    renderContent();
+    return;
+  }
+  if (el.dataset.choice !== undefined) {
+    answer(Number(el.dataset.choice));
+    return;
+  }
+  switch (el.dataset.action) {
+    case 'connect':
+      vscode.postMessage({ type: 'connect', agent: 'claude' });
+      break;
+    case 'dismiss':
+      vscode.postMessage({ type: 'dismissDone' });
+      break;
+    case 'next':
+    case 'skip':
+      vscode.postMessage({ type: 'dsaNext' });
+      break;
+    case 'topics':
+      ui.showTopics = !ui.showTopics;
+      saveUi();
+      renderContent();
+      break;
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (ui.tab !== 'dsa' || !dsa || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!dsa.result && /^[1-4]$/.test(e.key)) {
+    answer(Number(e.key) - 1);
+    e.preventDefault();
+  } else if (dsa.result && (e.key === 'Enter' || e.key === 'n')) {
+    vscode.postMessage({ type: 'dsaNext' });
+    e.preventDefault();
   }
 });
 
 window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
-  if (e.data?.type === 'state') {
-    state = e.data.state;
-    render();
+  const m = e.data;
+  if (m?.type === 'state') {
+    state = m.state;
+    renderTop();
+  } else if (m?.type === 'dsa') {
+    const isNewQuestion = !dsa || dsa.question.id !== m.view.question.id;
+    dsa = m.view;
+    if (ui.tab === 'dsa') {
+      renderContent();
+      if (isNewQuestion) content.scrollIntoView({ block: 'nearest' });
+    }
   }
 });
 
@@ -93,4 +231,6 @@ setInterval(() => {
   if (t && state?.agentState === 'working') t.textContent = elapsed(state.since);
 }, 1000);
 
+renderTabs();
+renderContent();
 vscode.postMessage({ type: 'ready' });

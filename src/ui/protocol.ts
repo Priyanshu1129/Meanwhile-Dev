@@ -13,9 +13,37 @@ export interface PanelState {
   claudeInstalled: boolean;
 }
 
-export type ToWebview = { type: 'state'; state: PanelState };
+export interface DsaQuestionView {
+  id: string;
+  topicName: string;
+  kindLabel: string;
+  difficulty: 1 | 2 | 3;
+  prompt: string;
+  code?: string;
+  /** Answer texts in display order. */
+  choices: string[];
+  /** Answers are code (fill-in and output questions) and should use the editor font. */
+  codeChoices: boolean;
+}
+
+export interface DsaView {
+  question: DsaQuestionView;
+  /** Present once the question has been answered. */
+  result: { chosen: number; correctIndex: number; explanation: string } | null;
+  today: { answered: number; correct: number };
+  streak: number;
+  topics: { name: string; total: number; seen: number; mastered: number; readiness: number }[];
+  seen: number;
+  total: number;
+}
+
+export type ToWebview =
+  | { type: 'state'; state: PanelState }
+  | { type: 'dsa'; view: DsaView };
 
 export type FromWebview =
   | { type: 'ready' }
   | { type: 'connect'; agent: 'claude' }
-  | { type: 'dismissDone' };
+  | { type: 'dismissDone' }
+  | { type: 'dsaAnswer'; id: string; choice: number }
+  | { type: 'dsaNext' };
