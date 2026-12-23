@@ -1,9 +1,20 @@
 {
-  "name": "meanwhile",
+  "name": "meanwhile-dev",
   "displayName": "Meanwhile Dev",
-  "description": "Sharpen your mind while your AI codes: quick DSA quizzes, codebase quizzes and a daily puzzle that appear while Claude Code, Cursor or Copilot is working.",
-  "version": "0.0.1",
+  "description": "Put the phone down while your AI codes: quick DSA questions, questions about your own codebase and a daily puzzle, shown while Claude Code, Cursor or GitHub Copilot is working.",
+  "version": "0.1.0",
   "publisher": "meanwhile-dev",
+  "preview": true,
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#2b3a67",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/Priyanshu1129/Meanwhile-Dev#readme",
+  "bugs": {
+    "url": "https://github.com/Priyanshu1129/Meanwhile-Dev/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/Priyanshu1129/Meanwhile-Dev.git"
@@ -13,18 +24,22 @@
   },
   "categories": [
     "Education",
+    "AI",
     "Other"
   ],
   "keywords": [
-    "claude",
     "claude code",
     "cursor",
     "copilot",
     "ai agent",
     "dsa",
+    "leetcode",
+    "interview prep",
     "quiz",
     "puzzle",
-    "productivity"
+    "productivity",
+    "focus",
+    "spaced repetition"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -97,7 +112,13 @@
         "meanwhile.codebaseQuiz.source": {
           "type": "string",
           "default": "auto",
-          "enum": ["auto", "copilot", "claudeCli", "openai", "none"],
+          "enum": [
+            "auto",
+            "copilot",
+            "claudeCli",
+            "openai",
+            "none"
+          ],
           "enumDescriptions": [
             "Use the first AI you already have: Copilot, then Claude Code, then an OpenAI-compatible endpoint (a local Ollama is found automatically). Falls back to no-AI questions.",
             "GitHub Copilot through VS Code's built-in AI API (VS Code asks for your consent once).",
@@ -143,7 +164,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "vscode:prepublish": "node esbuild.mjs --production",
-    "package": "vsce package --skip-license"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

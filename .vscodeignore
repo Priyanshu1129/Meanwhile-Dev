@@ -2,6 +2,10 @@
 !dist/extension.js
 !dist/webview.js
 !dist/meanwhile-hook.js
-!media/**
+!media/icon.png
+!media/icon.svg
+!media/panel.css
 !package.json
 !README.md
+!CHANGELOG.md
+!LICENSE
