@@ -1,10 +1,10 @@
 # Meanwhile Dev
 
-Sharpen your mind while your AI codes. Meanwhile notices when your AI agent (Claude Code today; Cursor and Copilot next) is working and gives you something better than your phone: quick DSA questions, questions about your own codebase, and a daily puzzle.
+Sharpen your mind while your AI codes. Meanwhile notices when your AI agent (Claude Code, Cursor or GitHub Copilot) is working and gives you something better than your phone: quick DSA questions, questions about your own codebase, and a daily puzzle.
 
 ## Status
 
-- **Agent bridge (Claude Code):** the sidebar and status bar show whether your agent is working, waiting on you, or done.
+- **Agent bridge (Claude Code, Cursor, GitHub Copilot):** the sidebar and status bar show whether your agent is working, waiting on you, or done. Meanwhile offers to connect the agents it finds; **Meanwhile: Connect agents** picks them by hand.
 - **DSA quiz:** 100 short questions across 12 topics (which approach, complexity, what does it print, fill in the blank, spot the bug, concepts). Spaced repetition brings back what you get wrong, and topic readiness shows where you are rusty. Keys 1–4 answer, Enter moves on. Progress syncs with Settings Sync.
 - **Daily puzzle:** one puzzle a day, the same for everyone, alternating between two original games:
   - *Bit Shift*: reach the target bits using operations like `<< 1`, `^ 00110` and `~`.
@@ -20,13 +20,21 @@ Sharpen your mind while your AI codes. Meanwhile notices when your AI agent (Cla
   4. No AI: questions built from your code's structure (definitions, methods, calls) using VS Code's language features
 
   Meanwhile never runs or pays for its own AI, and your code only goes to the source you choose.
-- **Next:** Cursor and Copilot agent support.
+- **Next:** polish from real-world testing, then the Marketplace launch.
 
 Every "what does it print" and "fill in the blank" answer in the question bank is checked by running the Python in `npm test`.
 
 ## How it knows your agent is busy
 
-Meanwhile adds a small hook to your agent's settings (for Claude Code, `~/.claude/settings.json`) after you agree. The hook appends one line per event to `~/.meanwhile/events.jsonl` on your computer: the event name, time, session id, folder and, for edits, the file path. It never records your prompts or code. "Meanwhile: Disconnect all agents" removes the hooks; a backup of your settings is saved before every change.
+Meanwhile adds a small hook to your agent's settings after you agree:
+
+| Agent | File Meanwhile changes |
+| --- | --- |
+| Claude Code | `~/.claude/settings.json` (merged into your hooks, backed up first) |
+| Cursor | `~/.cursor/hooks.json` (merged, backed up first) |
+| GitHub Copilot (VS Code agent mode, Copilot CLI) | `~/.copilot/hooks/meanwhile.json` (Meanwhile's own file) |
+
+ The hook appends one line per event to `~/.meanwhile/events.jsonl` on your computer: the event name, time, session id, folder and, for edits, the file path. It never records your prompts or code. "Meanwhile: Disconnect all agents" removes them again. New agent sessions pick up the hooks; restart sessions that were already running.
 
 Hooks run `node`, so Node.js must be on your PATH.
 

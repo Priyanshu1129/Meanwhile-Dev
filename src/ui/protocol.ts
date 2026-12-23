@@ -1,5 +1,14 @@
 // Messages between the extension and the sidebar webview. Types only, shared by both bundles.
+import type { AgentId } from '../bridge/events';
 import type { AgentState } from '../bridge/sessionTracker';
+
+export interface AgentInfo {
+  id: AgentId;
+  name: string;
+  /** Seems to be present on this computer (or is the editor we run in). */
+  detected: boolean;
+  connected: boolean;
+}
 
 export interface PanelState {
   agentState: AgentState;
@@ -9,8 +18,7 @@ export interface PanelState {
   since: number | null;
   /** Set right after an agent finishes, until dismissed or the next turn starts. */
   justFinished: string | null;
-  connected: { claude: boolean };
-  claudeInstalled: boolean;
+  agents: AgentInfo[];
 }
 
 export interface DsaQuestionView {
@@ -76,7 +84,7 @@ export type ToWebview =
 
 export type FromWebview =
   | { type: 'ready' }
-  | { type: 'connect'; agent: 'claude' }
+  | { type: 'connect'; agent: AgentId }
   | { type: 'dismissDone' }
   | { type: 'dsaAnswer'; id: string; choice: number }
   | { type: 'dsaNext' }

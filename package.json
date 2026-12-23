@@ -51,8 +51,8 @@
     },
     "commands": [
       {
-        "command": "meanwhile.connectClaude",
-        "title": "Connect Claude Code",
+        "command": "meanwhile.connectAgents",
+        "title": "Connect agents (Claude Code, Cursor, Copilot)",
         "category": "Meanwhile"
       },
       {

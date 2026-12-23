@@ -73,11 +73,18 @@ function renderTop(): void {
     ? `<div class="banner"><span>${esc(s.justFinished)} finished. Review when you're ready.</span>
        <button class="link" data-action="dismiss">Dismiss</button></div>`
     : '';
-  const setup = !s.connected.claude
-    ? `<div class="card setup"><strong>Connect your agent</strong>
-       <p>${s.claudeInstalled ? 'Claude Code was found on this computer.' : 'Claude Code was not found yet.'}
-       Meanwhile adds a small hook so it knows when the agent is working. Cursor and Copilot are coming soon.</p>
-       <button data-action="connect">Connect Claude Code</button></div>`
+  // Ask to connect when nothing is connected yet, or when a detected agent is still unconnected.
+  const anyConnected = s.agents.some((a) => a.connected);
+  const offer = s.agents.filter((a) => !a.connected && (a.detected || !anyConnected));
+  const setup = offer.length
+    ? `<div class="card setup"><strong>${anyConnected ? 'Connect another agent' : 'Connect your agent'}</strong>
+       <p>Meanwhile adds a small hook so it knows when your agent is working.</p>
+       <div class="agent-list">${offer
+         .map(
+           (a) => `<div class="agent-row"><span>${esc(a.name)}${a.detected ? '' : ' <span class="muted">(not found)</span>'}</span>
+             <button class="${a.detected ? '' : 'secondary'}" data-action="connect" data-agent="${a.id}">Connect</button></div>`,
+         )
+         .join('')}</div></div>`
     : '';
   top.innerHTML = status + done + setup;
 }
@@ -187,7 +194,9 @@ document.addEventListener('click', (e) => {
   }
   switch (el.dataset.action) {
     case 'connect':
-      vscode.postMessage({ type: 'connect', agent: 'claude' });
+      if (el.dataset.agent === 'claude' || el.dataset.agent === 'cursor' || el.dataset.agent === 'copilot') {
+        vscode.postMessage({ type: 'connect', agent: el.dataset.agent });
+      }
       break;
     case 'dismiss':
       vscode.postMessage({ type: 'dismissDone' });

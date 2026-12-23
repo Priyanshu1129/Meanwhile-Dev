@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import { claudeSettingsPath, connectClaude, disconnectClaude, isClaudeConnected, isClaudeInstalled } from './bridge/claudeAdapter';
+import { ADAPTERS, AgentAdapter, adapterFor } from './bridge/agents';
 import { EventLog } from './bridge/eventLog';
 import { AGENT_NAMES, AgentEvent, AgentId, normalize, parseLine } from './bridge/events';
-import { hookCommand, installHookScript, isNodeOnPath } from './bridge/hookScript';
+import { installHookScript, isNodeOnPath } from './bridge/hookScript';
 import { eventsFilePath, isInside } from './bridge/paths';
 import { AgentState, SessionTracker } from './bridge/sessionTracker';
 import { DSA_STORE_KEY, DsaService } from './dsa/dsaService';
@@ -10,10 +10,10 @@ import { PUZZLE_STORE_KEY, PuzzleService } from './puzzle/puzzleService';
 import { OpenAiCompatibleProvider } from './codebase/providers';
 import { createCodebase } from './codebase/vscodeCodebase';
 import { PanelProvider } from './ui/panelProvider';
-import { CodebaseView, FromWebview, PanelState } from './ui/protocol';
+import { AgentInfo, CodebaseView, FromWebview, PanelState } from './ui/protocol';
 import { AgentStatusBar } from './ui/statusBar';
 
-const PROMPT_KEY = 'meanwhile.claudeConnectPrompt';
+const PROMPT_KEY = 'meanwhile.connectPrompt';
 const STATUS_DONE_MS = 15_000;
 
 export function activate(ctx: vscode.ExtensionContext): void {
@@ -37,7 +37,14 @@ export function activate(ctx: vscode.ExtensionContext): void {
   let puzzleDay = puzzle.today();
 
   const tracker = new SessionTracker(staleMs());
-  let claudeConnected = isClaudeConnected();
+  /** Detection also uses editor hints: running inside Cursor, or with Copilot Chat installed. */
+  const detected = (a: AgentAdapter): boolean =>
+    a.detected() ||
+    (a.id === 'cursor' && /cursor/i.test(vscode.env.appName)) ||
+    (a.id === 'copilot' && !!vscode.extensions.getExtension('GitHub.copilot-chat'));
+  const readAgents = (): AgentInfo[] =>
+    ADAPTERS.map((a) => ({ id: a.id, name: a.name, detected: detected(a), connected: a.isConnected() }));
+  let agents = readAgents();
   let justFinished: string | null = null;
   let lastState: AgentState = 'idle';
   let lastAgent: AgentId | null = null;
@@ -52,8 +59,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
       agentName: s.agent ? AGENT_NAMES[s.agent] : null,
       since: s.since,
       justFinished,
-      connected: { claude: claudeConnected },
-      claudeInstalled: isClaudeInstalled(),
+      agents,
     };
   };
 
@@ -130,7 +136,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
 
   const tick = setInterval(() => {
     tracker.expire(Date.now());
-    claudeConnected = isClaudeConnected();
+    agents = readAgents();
     refresh();
     // A new day brings a new puzzle, even if the panel stayed open past midnight.
     if (puzzle.today() !== puzzleDay) {
@@ -148,38 +154,59 @@ export function activate(ctx: vscode.ExtensionContext): void {
     }),
   );
 
-  async function connectClaudeFlow(confirmFirst: boolean): Promise<void> {
+  /** Connects the given agents after one confirmation that names every file Meanwhile will change. */
+  async function connectFlow(ids: AgentId[]): Promise<void> {
+    const targets = ids.map(adapterFor);
+    if (!targets.length) return;
     if (!isNodeOnPath()) {
       void vscode.window.showErrorMessage(
-        'Meanwhile needs Node.js on your PATH to receive events from Claude Code. Install Node.js (nodejs.org) and try again.',
+        'Meanwhile needs Node.js on your PATH to receive events from your agent. Install Node.js (nodejs.org) and try again.',
       );
       return;
     }
-    if (confirmFirst) {
-      const ok = await vscode.window.showInformationMessage(
-        'Connect Claude Code?',
-        {
-          modal: true,
-          detail:
-            `Meanwhile will add a few hooks to ${claudeSettingsPath()} so it knows when Claude is working. ` +
-            'Only event names, times and edited file paths are recorded, on this computer. A backup of your settings is saved first, ' +
-            'and "Meanwhile: Disconnect all agents" removes the hooks again.',
-        },
-        'Connect',
-      );
-      if (ok !== 'Connect') return;
+    const names = targets.map((a) => a.name).join(' and ');
+    const ok = await vscode.window.showInformationMessage(
+      `Connect ${names}?`,
+      {
+        modal: true,
+        detail:
+          `Meanwhile will add small hooks so it knows when your agent is working:\n${targets.map((a) => `• ${a.configPath()}`).join('\n')}\n\n` +
+          'Only event names, times and edited file paths are recorded, on this computer. Existing files are backed up first, ' +
+          'and "Meanwhile: Disconnect all agents" removes the hooks again.',
+      },
+      'Connect',
+    );
+    if (ok !== 'Connect') return;
+    installHookScript(bundledHook);
+    const done: string[] = [];
+    for (const a of targets) {
+      try {
+        a.connect();
+        done.push(a.name);
+      } catch (e) {
+        void vscode.window.showErrorMessage(`Meanwhile could not connect ${a.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
-    try {
-      installHookScript(bundledHook);
-      connectClaude(hookCommand('claude'));
-      claudeConnected = true;
-      refresh();
+    agents = readAgents();
+    refresh();
+    if (done.length) {
       void vscode.window.showInformationMessage(
-        'Claude Code connected. Restart any Claude Code session that is already running so it picks up the hooks.',
+        `Connected ${done.join(' and ')}. Start a new agent session (or reload the window) so it picks up the hooks.`,
       );
-    } catch (e) {
-      void vscode.window.showErrorMessage(`Meanwhile could not connect Claude Code: ${e instanceof Error ? e.message : String(e)}`);
     }
+  }
+
+  /** Lets the user pick which detected, unconnected agents to connect. */
+  async function chooseAndConnect(): Promise<void> {
+    const items = readAgents()
+      .filter((a) => !a.connected)
+      .map((a) => ({ label: a.name, description: a.detected ? 'found on this computer' : '', picked: a.detected, id: a.id }));
+    if (!items.length) {
+      void vscode.window.showInformationMessage('All supported agents are already connected.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(items, { canPickMany: true, title: 'Connect agents to Meanwhile' });
+    if (picked?.length) await connectFlow(picked.map((p) => p.id));
   }
 
   function onPanelMessage(m: FromWebview): void {
@@ -216,7 +243,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
         );
         break;
       case 'connect':
-        if (m.agent === 'claude') void connectClaudeFlow(true);
+        void connectFlow([m.agent]);
         break;
       case 'dismissDone':
         justFinished = null;
@@ -232,18 +259,21 @@ export function activate(ctx: vscode.ExtensionContext): void {
   }
 
   ctx.subscriptions.push(
-    vscode.commands.registerCommand('meanwhile.connectClaude', () => connectClaudeFlow(true)),
+    vscode.commands.registerCommand('meanwhile.connectAgents', () => chooseAndConnect()),
     vscode.commands.registerCommand('meanwhile.disconnectAll', () => {
-      try {
-        const removed = disconnectClaude();
-        claudeConnected = false;
-        refresh();
-        void vscode.window.showInformationMessage(
-          removed ? 'Meanwhile hooks removed from Claude Code.' : 'No Meanwhile hooks were installed.',
-        );
-      } catch (e) {
-        void vscode.window.showErrorMessage(`Meanwhile could not remove its hooks: ${e instanceof Error ? e.message : String(e)}`);
+      const removed: string[] = [];
+      for (const a of ADAPTERS) {
+        try {
+          if (a.disconnect()) removed.push(a.name);
+        } catch (e) {
+          void vscode.window.showErrorMessage(`Meanwhile could not remove its hooks from ${a.name}: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
+      agents = readAgents();
+      refresh();
+      void vscode.window.showInformationMessage(
+        removed.length ? `Meanwhile hooks removed from ${removed.join(', ')}.` : 'No Meanwhile hooks were installed.',
+      );
     }),
     vscode.commands.registerCommand('meanwhile.showPanel', () =>
       vscode.commands.executeCommand(`${PanelProvider.viewId}.focus`),
@@ -271,17 +301,21 @@ export function activate(ctx: vscode.ExtensionContext): void {
     }),
   );
 
-  // Offer to connect once, only if Claude Code is present and not connected yet.
-  if (isClaudeInstalled() && !claudeConnected && !ctx.globalState.get<boolean>(PROMPT_KEY)) {
+  // Offer once to connect the agents found on this computer.
+  const offer = agents.filter((a) => a.detected && !a.connected);
+  if (offer.length && !ctx.globalState.get<boolean>(PROMPT_KEY)) {
+    const names = offer.map((a) => a.name).join(' and ');
     void vscode.window
       .showInformationMessage(
-        'Meanwhile can give you quick quizzes and puzzles while Claude Code works. Connect it?',
+        `Meanwhile can give you quick quizzes and puzzles while ${names} ${offer.length > 1 ? 'work' : 'works'}. Connect?`,
         'Connect',
+        ...(offer.length > 1 ? ['Choose…'] : []),
         'Not now',
         "Don't ask again",
       )
       .then((choice) => {
-        if (choice === 'Connect') void connectClaudeFlow(true);
+        if (choice === 'Connect') void connectFlow(offer.map((a) => a.id));
+        else if (choice === 'Choose…') void chooseAndConnect();
         else if (choice === "Don't ask again") void ctx.globalState.update(PROMPT_KEY, true);
       });
   }

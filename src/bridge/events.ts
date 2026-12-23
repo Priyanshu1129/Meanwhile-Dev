@@ -47,11 +47,23 @@ const KIND_BY_EVENT: Record<string, EventKind> = {
   // Cursor
   beforeSubmitPrompt: 'started',
   afterFileEdit: 'fileEdited',
+  afterShellExecution: 'activity',
+  afterMCPExecution: 'activity',
   stop: 'done',
+  // Copilot (VS Code agent hooks and Copilot CLI, camelCase names)
+  sessionStart: 'activity',
+  userPromptSubmitted: 'started',
+  preToolUse: 'activity',
+  postToolUse: 'activity',
+  agentStop: 'done',
+  sessionEnd: 'done',
+  notification: 'needsInput',
 };
 
-/** Tools whose file_path means the agent changed that file. */
+/** Tools whose file path means the agent changed that file. */
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+/** Copilot's file-changing tools: edit, create, str_replace_editor, replace_string_in_file, create_file, … */
+const COPILOT_EDIT_TOOL = /(edit|create|write|replace|insert|patch)/i;
 
 /** Claude Code sends this notification when it has been idle a while: not a request for input. */
 const IDLE_NOTIFICATIONS = new Set(['idle_prompt']);
@@ -91,10 +103,13 @@ export function normalize(raw: RawEvent): AgentEvent | undefined {
   let kind = KIND_BY_EVENT[raw.event];
   if (!kind) return undefined;
 
-  if (raw.event === 'Notification' && raw.detail && IDLE_NOTIFICATIONS.has(raw.detail)) {
+  if ((raw.event === 'Notification' || raw.event === 'notification') && raw.detail && IDLE_NOTIFICATIONS.has(raw.detail)) {
     kind = 'done';
   }
-  const edited = kind === 'fileEdited' || (raw.event === 'PostToolUse' && !!raw.tool && EDIT_TOOLS.has(raw.tool));
+  const afterTool = raw.event === 'PostToolUse' || raw.event === 'postToolUse';
+  const editTool =
+    !!raw.tool && (EDIT_TOOLS.has(raw.tool) || (raw.agent === 'copilot' && COPILOT_EDIT_TOOL.test(raw.tool)));
+  const edited = kind === 'fileEdited' || (afterTool && editTool && !!raw.filePath);
   if (edited) kind = 'fileEdited';
 
   return {

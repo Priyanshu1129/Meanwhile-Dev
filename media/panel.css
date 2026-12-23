@@ -419,3 +419,12 @@ button:disabled { opacity: 0.5; cursor: default; }
   animation: pulse 1.4s ease-in-out infinite;
 }
 .card button { margin-top: 10px; }
+
+.agent-list { margin-top: 8px; }
+.agent-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+}
+.agent-row button { margin-top: 0; }
