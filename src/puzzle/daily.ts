@@ -65,7 +65,7 @@ export function shareText(opts: { number: number; kind: PuzzleKind; moves: numbe
     `${'⭐'.repeat(stars(moves, par))} ${moves} moves (par ${par})`,
     squares,
     streak > 1 ? `🔥 ${streak}-day streak` : '',
-    'https://github.com/Priyanshu1129/Meanwhile-Dev',
+    'https://marketplace.visualstudio.com/items?itemName=priyanshu1129.meanwhile-dev',
   ]
     .filter(Boolean)
     .join('\n');
