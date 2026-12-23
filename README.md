@@ -11,7 +11,16 @@ Sharpen your mind while your AI codes. Meanwhile notices when your AI agent (Cla
   - *Sort Machine*: sort the bars by reversing segments.
 
   Each puzzle has an exact par (the fewest possible moves), so 3 stars means you matched it. Every move counts, including undone ones. There's a daily streak, a "Copy result" button to share, and unlimited practice puzzles that don't affect the streak.
-- **Next:** codebase quiz, Cursor and Copilot.
+- **Codebase quiz:** when your agent finishes, Meanwhile writes a few questions about the files it edited, ready for your next wait. Each question links to its file and line, questions about a file that has changed since are dropped, and "Bad question?" removes one.
+
+  Questions are written by the AI you already have (setting `meanwhile.codebaseQuiz.source`):
+  1. GitHub Copilot, through VS Code's built-in AI API
+  2. Claude Code (`claude -p`, Haiku by default), using your Claude plan
+  3. Any OpenAI-compatible endpoint: a local Ollama is found automatically, or use Groq, OpenRouter and others with your own key (**Meanwhile: Set API key for codebase questions**)
+  4. No AI: questions built from your code's structure (definitions, methods, calls) using VS Code's language features
+
+  Meanwhile never runs or pays for its own AI, and your code only goes to the source you choose.
+- **Next:** Cursor and Copilot agent support.
 
 Every "what does it print" and "fill in the blank" answer in the question bank is checked by running the Python in `npm test`.
 

@@ -7,8 +7,10 @@ import { eventsFilePath, isInside } from './bridge/paths';
 import { AgentState, SessionTracker } from './bridge/sessionTracker';
 import { DSA_STORE_KEY, DsaService } from './dsa/dsaService';
 import { PUZZLE_STORE_KEY, PuzzleService } from './puzzle/puzzleService';
+import { OpenAiCompatibleProvider } from './codebase/providers';
+import { createCodebase } from './codebase/vscodeCodebase';
 import { PanelProvider } from './ui/panelProvider';
-import { FromWebview, PanelState } from './ui/protocol';
+import { CodebaseView, FromWebview, PanelState } from './ui/protocol';
 import { AgentStatusBar } from './ui/statusBar';
 
 const PROMPT_KEY = 'meanwhile.claudeConnectPrompt';
@@ -56,6 +58,10 @@ export function activate(ctx: vscode.ExtensionContext): void {
   };
 
   const panel = new PanelProvider(ctx.extensionUri, buildState(), (m) => onPanelMessage(m));
+  let lastEdited: string[] = [];
+  const sendCodebase = (v: Promise<CodebaseView>) =>
+    void v.then((view) => panel.send({ type: 'codebase', view }), (e) => log.error(`Codebase quiz: ${String(e)}`));
+  const codebase = createCodebase(ctx, log, () => sendCodebase(codebase.service.view()));
   const statusBar = new AgentStatusBar();
   ctx.subscriptions.push(
     vscode.window.registerWebviewViewProvider(PanelProvider.viewId, panel, {
@@ -76,12 +82,15 @@ export function activate(ctx: vscode.ExtensionContext): void {
           statusShowsDone = false;
           refresh();
         }, STATUS_DONE_MS);
+        // Write codebase questions about what the agent just changed, ready for the next wait.
+        if (s.editedFiles.length) codebase.onAgentDone(s.editedFiles);
       }
       if (lastState === 'idle' && s.state === 'working' && cfg().get<boolean>('revealOnAgentStart', true)) {
         panel.revealWithoutFocus();
       }
     }
     if (s.state !== 'idle') justFinished = null;
+    if (s.editedFiles.length) lastEdited = s.editedFiles;
     lastState = s.state;
     lastAgent = s.agent;
     const state = buildState();
@@ -178,6 +187,22 @@ export function activate(ctx: vscode.ExtensionContext): void {
       case 'ready':
         panel.send({ type: 'dsa', view: dsa.view() });
         panel.send({ type: 'puzzle', view: puzzle.view() });
+        sendCodebase(codebase.service.view());
+        break;
+      case 'codebaseAnswer':
+        sendCodebase(codebase.service.answer(m.id, m.choice));
+        break;
+      case 'codebaseNext':
+        sendCodebase(codebase.service.next());
+        break;
+      case 'codebaseReport':
+        sendCodebase(codebase.service.report(m.id));
+        break;
+      case 'codebaseGenerate':
+        void codebase.generateNow(lastEdited);
+        break;
+      case 'codebaseOpen':
+        void codebase.open(m.file, m.line);
         break;
       case 'puzzleMoves':
         puzzle.saveMoves(m.day, m.moves);
@@ -230,6 +255,19 @@ export function activate(ctx: vscode.ExtensionContext): void {
         'Reset',
       );
       if (ok === 'Reset') panel.send({ type: 'dsa', view: dsa.reset() });
+    }),
+    vscode.commands.registerCommand('meanwhile.generateCodebaseQuestions', () => codebase.generateNow(lastEdited)),
+    vscode.commands.registerCommand('meanwhile.setApiKey', async () => {
+      const key = await vscode.window.showInputBox({
+        title: 'API key for codebase questions',
+        prompt: 'Used with the OpenAI-compatible endpoint in settings (e.g. Groq, OpenRouter). Stored in VS Code secret storage. Leave empty to remove.',
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (key === undefined) return;
+      if (key) await ctx.secrets.store(OpenAiCompatibleProvider.SECRET_KEY, key.trim());
+      else await ctx.secrets.delete(OpenAiCompatibleProvider.SECRET_KEY);
+      void vscode.window.showInformationMessage(key ? 'API key saved.' : 'API key removed.');
     }),
   );
 

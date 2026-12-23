@@ -1,5 +1,6 @@
 // Sidebar UI. Plain DOM: the top area shows agent status, the bottom area the selected activity.
 import type { DsaView, FromWebview, PanelState, ToWebview } from '../ui/protocol';
+import { CodebaseUI } from './codebase';
 import { PuzzleUI } from './puzzle';
 
 type Tab = 'dsa' | 'puzzle' | 'codebase';
@@ -35,6 +36,7 @@ const top = document.getElementById('top')!;
 const tabs = document.getElementById('tabs')!;
 const content = document.getElementById('content')!;
 const puzzleUi = new PuzzleUI(content, (m) => vscode.postMessage(m), () => ui.tab === 'puzzle');
+const codebaseUi = new CodebaseUI(content, (m) => vscode.postMessage(m), () => ui.tab === 'codebase');
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -156,8 +158,7 @@ function renderContent(): void {
   } else if (ui.tab === 'puzzle') {
     puzzleUi.render();
   } else {
-    content.innerHTML = `<section class="card"><p>Questions about the code your agent is working on right now.</p>
-      <p class="muted">Coming in a later milestone.</p></section>`;
+    codebaseUi.render();
   }
 }
 
@@ -179,6 +180,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (ui.tab === 'puzzle' && puzzleUi.handleClick(el)) return;
+  if (ui.tab === 'codebase' && codebaseUi.handleClick(el)) return;
   if (el.dataset.choice !== undefined) {
     answer(Number(el.dataset.choice));
     return;
@@ -212,6 +214,10 @@ document.addEventListener('keydown', (e) => {
     if (puzzleUi.handleKey(e)) e.preventDefault();
     return;
   }
+  if (ui.tab === 'codebase') {
+    if (codebaseUi.handleKey(e)) e.preventDefault();
+    return;
+  }
   if (ui.tab !== 'dsa' || !dsa) return;
   if (!dsa.result && /^[1-4]$/.test(e.key)) {
     answer(Number(e.key) - 1);
@@ -236,6 +242,8 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
     }
   } else if (m?.type === 'puzzle') {
     puzzleUi.setView(m.view);
+  } else if (m?.type === 'codebase') {
+    codebaseUi.setView(m.view);
   }
 });
 

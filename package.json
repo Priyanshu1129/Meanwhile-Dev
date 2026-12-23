@@ -66,6 +66,16 @@
         "category": "Meanwhile"
       },
       {
+        "command": "meanwhile.generateCodebaseQuestions",
+        "title": "Write codebase questions for the current file",
+        "category": "Meanwhile"
+      },
+      {
+        "command": "meanwhile.setApiKey",
+        "title": "Set API key for codebase questions",
+        "category": "Meanwhile"
+      },
+      {
         "command": "meanwhile.resetDsaProgress",
         "title": "Reset DSA quiz progress",
         "category": "Meanwhile"
@@ -83,6 +93,40 @@
           "type": "boolean",
           "default": true,
           "description": "Only react to agents running inside this window's workspace folders."
+        },
+        "meanwhile.codebaseQuiz.source": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "copilot", "claudeCli", "openai", "none"],
+          "enumDescriptions": [
+            "Use the first AI you already have: Copilot, then Claude Code, then an OpenAI-compatible endpoint (a local Ollama is found automatically). Falls back to no-AI questions.",
+            "GitHub Copilot through VS Code's built-in AI API (VS Code asks for your consent once).",
+            "Claude Code in headless mode (`claude -p`), using your Claude plan.",
+            "The OpenAI-compatible endpoint below (Ollama, Groq, OpenRouter and others).",
+            "No AI: questions are built from your code's structure (symbols and calls)."
+          ],
+          "markdownDescription": "Who writes questions about your code. Your code is only sent to the AI you choose here. Meanwhile never runs its own AI."
+        },
+        "meanwhile.codebaseQuiz.claudeModel": {
+          "type": "string",
+          "default": "haiku",
+          "description": "Claude model used with Claude Code (e.g. haiku, sonnet). Haiku is fast and uses the least of your plan."
+        },
+        "meanwhile.codebaseQuiz.openaiBaseUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Base URL of an OpenAI-compatible API, e.g. `https://api.groq.com/openai/v1`. Leave empty to use a local Ollama if one is running. Set the key with **Meanwhile: Set API key for codebase questions**."
+        },
+        "meanwhile.codebaseQuiz.openaiModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model name for the OpenAI-compatible endpoint. Leave empty with Ollama to use your first installed model."
+        },
+        "meanwhile.codebaseQuiz.maxAutoRunsPerHour": {
+          "type": "number",
+          "default": 6,
+          "minimum": 0,
+          "description": "How many times per hour Meanwhile may write questions automatically after your agent finishes. 0 turns automatic questions off."
         },
         "meanwhile.staleAfterMinutes": {
           "type": "number",

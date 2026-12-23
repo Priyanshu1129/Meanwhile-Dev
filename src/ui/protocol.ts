@@ -49,10 +49,30 @@ export interface PuzzleView {
   solvedTotal: number;
 }
 
+export interface CodebaseView {
+  question: {
+    id: string;
+    file: string;
+    line: number | null;
+    prompt: string;
+    code: string | null;
+    choices: string[];
+    codeChoices: boolean;
+    source: string;
+  } | null;
+  result: { chosen: number; correctIndex: number; explanation: string } | null;
+  status: 'idle' | 'generating' | 'error';
+  message: string | null;
+  queued: number;
+  today: { answered: number; correct: number };
+  hasWorkspace: boolean;
+}
+
 export type ToWebview =
   | { type: 'state'; state: PanelState }
   | { type: 'dsa'; view: DsaView }
-  | { type: 'puzzle'; view: PuzzleView };
+  | { type: 'puzzle'; view: PuzzleView }
+  | { type: 'codebase'; view: CodebaseView };
 
 export type FromWebview =
   | { type: 'ready' }
@@ -62,4 +82,9 @@ export type FromWebview =
   | { type: 'dsaNext' }
   | { type: 'puzzleMoves'; day: string; moves: number[] }
   | { type: 'puzzleSolved'; day: string; moves: number }
-  | { type: 'copy'; text: string };
+  | { type: 'copy'; text: string }
+  | { type: 'codebaseAnswer'; id: string; choice: number }
+  | { type: 'codebaseNext' }
+  | { type: 'codebaseGenerate' }
+  | { type: 'codebaseReport'; id: string }
+  | { type: 'codebaseOpen'; file: string; line: number | null };

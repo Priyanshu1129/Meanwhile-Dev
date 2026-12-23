@@ -13,6 +13,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+// Meanwhile itself runs `claude -p` to write codebase questions; those runs must not show up as agent activity.
+if (process.env.MEANWHILE_INTERNAL === '1') process.exit(0);
+
 const agent = process.argv[2] || 'unknown';
 const chunks = [];
 let size = 0;
