@@ -34,7 +34,7 @@ Meanwhile adds a small hook to your agent's settings after you agree:
 | Cursor | `~/.cursor/hooks.json` (merged, backed up first) |
 | GitHub Copilot (VS Code agent mode, Copilot CLI) | `~/.copilot/hooks/meanwhile.json` (Meanwhile's own file) |
 
- The hook appends one line per event to `~/.meanwhile/events.jsonl` on your computer: the event name, time, session id, folder and, for edits, the file path. It never records your prompts or code. "Meanwhile: Disconnect all agents" removes them again. New agent sessions pick up the hooks; restart sessions that were already running.
+The hook appends one line per event to `~/.meanwhile/events.jsonl` on your computer: the event name, time, session id, folder and, for edits, the file path. It never records your prompts or code. "Meanwhile: Disconnect all agents" removes them again. New agent sessions pick up the hooks; restart sessions that were already running.
 
 Hooks run `node`, so Node.js must be on your PATH.
 
